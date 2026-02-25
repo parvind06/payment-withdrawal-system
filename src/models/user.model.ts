@@ -5,6 +5,7 @@ export interface IUser extends Document {
   email: string;
   password: string;
   isActive: boolean;
+  status: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,16 +36,18 @@ const userSchema = new Schema<IUser>(
       type: Boolean,
       default: true,
     },
+    status: {
+      type: String,
+      enum: ['active', 'blocked', 'suspended'],
+      default: 'active',
+      index: true
+    }
   },
   {
     timestamps: true,
     versionKey: false,
   }
 );
-
-//INDEXES                                      
-
-// Extra safety (unique index)
 userSchema.index({ email: 1 }, { unique: true });
 
 export const User = model<IUser>('User', userSchema);

@@ -7,6 +7,7 @@ import http from 'http';
 import app from './app';
 import Logger from './utils/logger';
 import { connectDB, disconnectDB } from './config/db';
+import { WithdrawalWorker } from './workers/withdrawal.worker';
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -49,6 +50,9 @@ class Server {
   public async start(): Promise<void> {
     await connectDB();
     this.configureShutdown();
+
+    // Start background worker for withdrawals
+    WithdrawalWorker.start();
 
     this.server = app.listen(PORT, () => {
       Logger.info(`🚀 Server running on port ${PORT}`);

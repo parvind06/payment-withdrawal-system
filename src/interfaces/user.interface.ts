@@ -30,7 +30,7 @@ export interface ILoginCredentials {
 }
 
 export interface IJWTPayload {
-  userId: string;           // Mongo ObjectId
+  userId: string;
   email: string;
 }
 

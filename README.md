@@ -1,217 +1,40 @@
-A production-ready Authentication REST API built with Node.js, TypeScript, Express, and MongoDB, following clean architecture, strong typing, and security best practices.
+# Fintech Payment System Architecture
 
-This project implements Signup, Login, JWT Authentication, and Protected Profile APIs.
+This project implements a highly secure, production-grade withdrawal and wallet system designed precisely to handle extreme concurrency, imitating the safeguards seen in processors like Google Pay and Paytm.
 
-✨ Features
+## 1. Concurrency Handling & Data Integrity
 
-🔐 JWT Authentication (Access Token)
+Building a financial ledger demands strictly avoiding **Negative Balances**, **Double Spending**, and **Lost Updates**. Our system uses a three-layer approach to solve this:
 
-📝 User Registration (Signup)
+### A. Optimistic Concurrency Control (OCC)
+The `Wallet` model strictly enables `optimisticConcurrency: true`. Mongoose leverages the internal `__v` (versionKey) variable behind the scenes.
+- If two concurrent requests fetch the same Wallet document (e.g. `Balance: 1000, version: 1`), and both attempt to deduct 500 concurrently, the first request matches `{ _id: ..., __v: 1 }` and updates the balance to 500, setting `__v: 2`.
+- The second concurrent request attempts to match `{ _id: ..., __v: 1 }`, but realizes it no longer exists. Mongoose immediately throws a `VersionError`, thereby absolutely preventing lost updates where the second request blindly overrides the first request's deduction.
 
-🔑 User Login
+### B. MongoDB Transactions & Retries 
+Every logical financial transfer utilizes a **MongoDB Client Session Transaction**. 
+If a transaction aborts (due to a VersionError, WriteConflict, or replication lag), an explicit `withTransaction()` utility catches the `TransientTransactionError` and utilizes **Exponential Backoff** to safely retry the transaction up to 3 times without failing the user's initial network request immediately.
 
-👤 Protected Get Profile API
+### C. Database-Level Lock via `$gte`
+Rather than reading the balance into Node.js space, calculating `balance - amount`, and saving it, we harness MongoDB's atomic modifier `$inc`. Specifically:
+```typescript
+Wallet.findOneAndUpdate(
+  { userId, balance: { $gte: amount } }, // Atomic constraint
+  { $inc: { balance: -amount } }
+)
+```
+This guarantees at the lowest database B-Tree level that if the balance drops below the amount in the exact microsecond before the write lock is acquired, the update will return `null` and safely fail.
 
-🔒 Password hashing with bcrypt
+## 2. Idempotency
 
-🛡️ Security middleware (Helmet, CORS, Rate Limiting)
+When dealing with intermittent network connections, users will frequently click the "Withdraw" button multiple times, or background scripts might retry timed-out requests.
+- The user's client must generate a UUID `Idempotency-Key` and attach it to the header of the `POST /withdrawals` request.
+- First, the Service layer checks if the key exists to return early.
+- Second, **to protect against two identical requests arriving precisely at the same millisecond and bypassing the service layer read**, the `idempotencyKey` field possesses a MongoDB `unique: true` index. 
+- Only one write will ever succeed; the other will hard-fail with a `MongoServerError: E11000 duplicate key error`. No two withdrawals can ever be generated with the same key.
 
-🚫 No sensitive data exposure (password never returned)
+## 3. Security
 
-⚙️ Environment-based configuration
-
-🧼 Clean & minimal TypeScript codebase
-
-🧰 Tech Stack
-Backend
-
-Node.js (18+)
-
-TypeScript (strict mode)
-
-Express.js
-
-Database
-
-MongoDB
-
-Mongoose ODM
-
-Security & Utilities
-
-JWT (jsonwebtoken)
-
-bcrypt
-
-express-validator
-
-Helmet
-
-CORS
-
-express-rate-limit
-
-Winston (logging)
-
-📁 Project Structure
-task-management-api/
-├── src/
-│   ├── app.ts
-│   ├── server.ts
-│   ├── config/
-│   │   └── db.ts
-│   ├── controllers/
-│   │   └── auth.controller.ts
-│   ├── middlewares/
-│   │   ├── auth.middleware.ts
-│   │   └── error.middleware.ts
-│   ├── models/
-│   │   └── user.model.ts
-│   ├── routes/
-│   │   └── auth.routes.ts
-│   ├── services/
-│   │   └── auth.service.ts
-│   ├── utils/
-│   │   ├── asyncHandler.ts
-│   │   ├── bcrypt.ts
-│   │   ├── jwt.ts
-│   │   └── logger.ts
-│   └── interfaces/
-│       └── user.interface.ts
-├── .env
-├── package.json
-├── tsconfig.json
-└── README.md
-
-⚙️ Environment Configuration
-
-Create a .env file in the project root:
-
-# Server
-NODE_ENV=development
-PORT=3000
-
-# MongoDB
-MONGODB_URI=mongodb://localhost:27017/auth_db
-
-# JWT
-JWT_SECRET=your_jwt_secret_key
-JWT_EXPIRES_IN=1h
-
-
-⚠️ Never commit .env to GitHub
-
-🚀 Installation & Running
-1️⃣ Install Dependencies
-npm install
-
-2️⃣ Run in Development
-npm run dev
-
-3️⃣ Build & Run Production
-npm run build
-npm start
-
-📌 API Endpoints
-🔐 Authentication APIs
-✅ Register User
-POST /api/auth/register
-
-
-Request Body
-
-{
-  "name": "Test User",
-  "email": "test@example.com",
-  "password": "Test@1234"
-}
-
-
-Response
-
-{
-  "success": true,
-  "data": {
-    "user": {
-      "_id": "65c8...",
-      "name": "Test User",
-      "email": "test@example.com",
-      "isActive": true
-    },
-    "accessToken": "jwt_token_here"
-  }
-}
-
-✅ Login User
-POST /api/auth/login
-
-
-Request Body
-
-{
-  "email": "test@example.com",
-  "password": "Test@1234"
-}
-
-🔒 Get User Profile (Protected)
-GET /api/auth/me
-
-
-Headers
-
-Authorization: Bearer <ACCESS_TOKEN>
-
-
-Response
-
-{
-  "success": true,
-  "data": {
-    "_id": "65c8...",
-    "name": "Test User",
-    "email": "test@example.com",
-    "isActive": true
-  }
-}
-
-🧪 Testing with curl
-Register
-curl -X POST http://localhost:3000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Test User","email":"test@example.com","password":"Test@1234"}'
-
-Login
-curl -X POST http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"Test@1234"}'
-
-Get Profile
-curl -X GET http://localhost:3000/api/auth/me \
-  -H "Authorization: Bearer <ACCESS_TOKEN>"
-
-🛡️ Security Highlights
-
-bcrypt password hashing
-
-JWT token expiration
-
-Helmet security headers
-
-Rate limiting
-
-MongoDB injection protection
-
-No password exposure in responses
-
-📦 Available Scripts
-{
-  "dev": "nodemon src/server.ts",
-  "build": "tsc",
-  "start": "node dist/server.js"
-}
-
-📌 Author
-
-Parvind Paswan
-Backend Developer
-(Node.js • TypeScript • MongoDB)
+In addition to CORS, Helmet, Rate Limiting, and MongoDB Sanitization:
+- **HMAC Signatures**: This protects against Replay Attacks and Man-in-the-Middle Payload Tampering. Clients must HMAC SHA-256 sign their stringified `body` payloads using a pre-exchanged Secret matching `x-signature`.
+- **Strict State Transitions**: Workers picking up "pending" transactions strictly lock the row via `{ _id: id, status: 'pending' }` when updating to "processing", eliminating race conditions where multiple scaled workers might redundantly refund or approve the exact same withdrawal.
