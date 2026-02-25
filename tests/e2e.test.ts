@@ -9,12 +9,7 @@ let userId = '';
 async function fetchAPI(endpoint: string, options: any = {}) {
     let reqBodyStr = '';
     if (options.body) {
-        const parsed = JSON.parse(options.body);
-        const sortedParsed = Object.keys(parsed).sort().reduce((acc: any, key) => {
-            acc[key] = parsed[key];
-            return acc;
-        }, {});
-        reqBodyStr = JSON.stringify(sortedParsed);
+        reqBodyStr = options.body; // Pass straight string since we serialize before
     }
     const secret = process.env.JWT_SECRET || 'default-secret';
     const signature = crypto.createHmac('sha256', secret).update(reqBodyStr).digest('hex');
@@ -48,13 +43,13 @@ describe('E2E Production Simulation', () => {
         try {
             console.log('--- Starting API Tests ---');
 
-            const email = 'parvind@gmail.com';
+            const email = 'bob@example.com';
             console.log(`\nLogging in user: ${email}`);
             const loginRes = await fetchAPI('/auth/login', {
                 method: 'POST',
                 body: JSON.stringify({
                     email: email,
-                    password: 'Test@1234',
+                    password: 'user123',
                 })
             });
             console.log('Login Response:', loginRes.success);

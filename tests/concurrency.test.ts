@@ -45,13 +45,13 @@ describe('Wallet & Withdrawal Concurrency Tests', () => {
             console.log('--- Starting Fintech Concurrency Tests ---');
 
             // 1. Setup User (Login as existing user)
-            const email = 'parvind@gmail.com';
+            const email = 'alice@example.com';
             console.log(`\nLogging in user: ${email}`);
             const loginRes = await fetchAPI('/auth/login', {
                 method: 'POST',
                 body: JSON.stringify({
                     email: email,
-                    password: 'Test@1234',
+                    password: 'user123',
                 })
             });
             if (!loginRes.ok) throw new Error('Login failed: ' + JSON.stringify(loginRes.data));

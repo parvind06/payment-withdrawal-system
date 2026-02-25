@@ -1,7 +1,7 @@
 import { WithdrawalRepository } from '../repositories/withdrawal.repository';
 import { WalletRepository } from '../repositories/wallet.repository';
 import { TransactionRepository } from '../repositories/transaction.repository';
-import { withdrawalQueue } from '../queues/withdrawal.queue';
+import { addWithdrawalJob } from '../queues/withdrawal.queue';
 import { User } from '../models/user.model';
 import mongoose from 'mongoose';
 import { withTransaction } from '../utils/transaction';
@@ -62,7 +62,7 @@ export class WithdrawalService {
 
         if (!result.existing) {
             // If we freshly created this via transaction commit, trigger async worker queue
-            withdrawalQueue.pushJob({
+            await addWithdrawalJob({
                 withdrawalId: (result.withdrawal as any)._id as string,
                 userId,
                 amount

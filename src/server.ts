@@ -25,6 +25,7 @@ class Server {
           );
         }
 
+        await WithdrawalWorker.close();
         await disconnectDB();
 
         Logger.info('✅ Shutdown complete');

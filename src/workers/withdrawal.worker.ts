@@ -1,4 +1,5 @@
-import { withdrawalQueue, IWithdrawalJob } from '../queues/withdrawal.queue';
+import { Worker, Job } from 'bullmq';
+import { IWithdrawalJob } from '../queues/withdrawal.queue';
 import { WithdrawalRepository } from '../repositories/withdrawal.repository';
 import { TransactionLog } from '../models/transaction.log';
 import { WalletRepository } from '../repositories/wallet.repository';
@@ -6,16 +7,40 @@ import { WalletRepository } from '../repositories/wallet.repository';
 import Logger from '../utils/logger';
 import { withTransaction } from '../utils/transaction';
 
+const REDIS_CONNECTION = {
+    host: process.env.REDIS_HOST || '127.0.0.1',
+    port: Number(process.env.REDIS_PORT) || 6379,
+    password: process.env.REDIS_PASSWORD || undefined,
+};
+
 export class WithdrawalWorker {
+    private static worker: Worker;
+
     static start() {
-        withdrawalQueue.on('processWithdrawal', async (job: IWithdrawalJob) => {
-            try {
-                await this.processJob(job);
-            } catch (error) {
-                Logger.error(`[Worker] Error processing withdrawal ${job.withdrawalId}:`, error);
-            }
+        this.worker = new Worker(
+            'WithdrawalQueue',
+            async (job: Job<IWithdrawalJob>) => {
+                await this.processJob(job.data);
+            },
+            { connection: REDIS_CONNECTION }
+        );
+
+        this.worker.on('completed', (job) => {
+            Logger.info(`[Worker] Job ${job.id} completed successfully`);
         });
-        Logger.info('[Worker] Withdrawal worker started listening on queue.');
+
+        this.worker.on('failed', (job, err) => {
+            Logger.error(`[Worker] Job ${job?.id} failed with error ${err.message}`);
+        });
+
+        Logger.info('[Worker] Withdrawal worker started listening on Redis queue.');
+    }
+
+    static async close() {
+        if (this.worker) {
+            await this.worker.close();
+            Logger.info('[Worker] Withdrawal worker closed.');
+        }
     }
 
     private static async processJob(job: IWithdrawalJob) {

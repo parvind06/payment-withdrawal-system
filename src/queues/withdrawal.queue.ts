@@ -1,5 +1,6 @@
-import { EventEmitter } from 'events';
+import { Queue } from 'bullmq';
 import { Types } from 'mongoose';
+import Logger from '../utils/logger';
 
 export interface IWithdrawalJob {
     withdrawalId: string | Types.ObjectId;
@@ -7,12 +8,22 @@ export interface IWithdrawalJob {
     amount: number | string;
 }
 
-class WithdrawalQueue extends EventEmitter {
-    pushJob(jobData: IWithdrawalJob) {
-        setTimeout(() => {
-            this.emit('processWithdrawal', jobData);
-        }, 0);
-    }
-}
+const REDIS_CONNECTION = {
+    host: process.env.REDIS_HOST || '127.0.0.1',
+    port: Number(process.env.REDIS_PORT) || 6379,
+    password: process.env.REDIS_PASSWORD || undefined,
+};
 
-export const withdrawalQueue = new WithdrawalQueue();
+// Create a new BullMQ Queue
+export const withdrawalQueue = new Queue('WithdrawalQueue', {
+    connection: REDIS_CONNECTION,
+});
+
+export const addWithdrawalJob = async (jobData: IWithdrawalJob) => {
+    try {
+        await withdrawalQueue.add('processWithdrawal', jobData);
+        Logger.info(`📥 Job added to WithdrawalQueue: ${jobData.withdrawalId}`);
+    } catch (error) {
+        Logger.error('❌ Error adding job to WithdrawalQueue:', error);
+    }
+};
