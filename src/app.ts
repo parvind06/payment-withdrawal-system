@@ -12,6 +12,7 @@ import transactionRoutes from './routes/transaction.routes';
 import adminRoutes from './routes/admin.routes';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import Logger from './utils/logger';
+import rateLimit from 'express-rate-limit';
 
 class App {
   public app: express.Application;
@@ -33,15 +34,15 @@ class App {
       })
     );
 
-    // this.app.use(
-    //   '/api',
-    //   rateLimit({
-    //     windowMs: 15 * 60 * 1000,
-    //     max: 100,
-    //     standardHeaders: true,
-    //     legacyHeaders: false,
-    //   })
-    // );
+    this.app.use(
+      '/api',
+      rateLimit({
+        windowMs: 15 * 60 * 1000,
+        max: 100,
+        standardHeaders: true,
+        legacyHeaders: false,
+      })
+    );
 
     this.app.use(express.json({ limit: '10mb' }));
     this.app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -61,7 +62,7 @@ class App {
       res.status(200).json({ status: 'OK' });
     });
 
-    // ✅ Auth routes
+    // Auth routes
     this.app.use('/api/auth', authRoutes);
 
     // Payment System Routes

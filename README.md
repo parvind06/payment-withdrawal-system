@@ -38,3 +38,13 @@ When dealing with intermittent network connections, users will frequently click 
 In addition to CORS, Helmet, Rate Limiting, and MongoDB Sanitization:
 - **HMAC Signatures**: This protects against Replay Attacks and Man-in-the-Middle Payload Tampering. Clients must HMAC SHA-256 sign their stringified `body` payloads using a pre-exchanged Secret matching `x-signature`.
 - **Strict State Transitions**: Workers picking up "pending" transactions strictly lock the row via `{ _id: id, status: 'pending' }` when updating to "processing", eliminating race conditions where multiple scaled workers might redundantly refund or approve the exact same withdrawal.
+
+### 4. test
+
+```bash
+# Run all tests
+npm run test
+
+# Run with coverage
+npm run test:coverage
+```
