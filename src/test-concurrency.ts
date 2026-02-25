@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import * as dotenv from 'dotenv';
+dotenv.config();
 
 const API_URL = 'http://localhost:3000/api';
 let token = '';
@@ -7,9 +9,12 @@ let userId = '';
 async function fetchAPI(endpoint: string, options: any = {}) {
     let reqBodyStr = '';
     if (options.body) {
-        // The server's express.json() parses body and the signature middleware stringifies it.
-        // That strips out some whitespace. Let's replicate server behavior:
-        reqBodyStr = JSON.stringify(JSON.parse(options.body));
+        const parsed = JSON.parse(options.body);
+        const sortedParsed = Object.keys(parsed).sort().reduce((acc: any, key) => {
+            acc[key] = parsed[key];
+            return acc;
+        }, {});
+        reqBodyStr = JSON.stringify(sortedParsed);
     }
     const secret = process.env.JWT_SECRET || 'default-secret';
     const signature = crypto.createHmac('sha256', secret).update(reqBodyStr).digest('hex');
@@ -24,11 +29,12 @@ async function fetchAPI(endpoint: string, options: any = {}) {
         }
     });
 
+    const text = await res.text();
     let data: any;
     try {
-        data = await res.json();
+        data = JSON.parse(text);
     } catch {
-        data = { message: await res.text() };
+        data = { message: text };
     }
     return { ok: res.ok, status: res.status, data };
 }
@@ -37,20 +43,19 @@ async function runConcurrencyTests() {
     try {
         console.log('--- Starting Fintech Concurrency Tests ---');
 
-        // 1. Setup User
-        const email = `testuser_concurrent_${Date.now()}@example.com`;
-        console.log(`\nRegistering user: ${email}`);
-        const regRes = await fetchAPI('/auth/register', {
+        // 1. Setup User (Login as existing user)
+        const email = 'parvind@gmail.com';
+        console.log(`\nLogging in user: ${email}`);
+        const loginRes = await fetchAPI('/auth/login', {
             method: 'POST',
             body: JSON.stringify({
-                name: 'Concurrency Tester',
                 email: email,
-                password: 'Password123!',
+                password: 'Test@1234',
             })
         });
-        if (!regRes.ok) throw new Error('Registration failed');
-        token = regRes.data.data.accessToken;
-        userId = regRes.data.data.user._id;
+        if (!loginRes.ok) throw new Error('Login failed: ' + JSON.stringify(loginRes.data));
+        token = loginRes.data.data.accessToken;
+        userId = loginRes.data.data.user._id;
 
         // 2. Setup Wallet & Funding
         console.log('\nCreating Wallet & Funding with 10,000 INR');

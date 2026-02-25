@@ -1,12 +1,22 @@
 import crypto from 'crypto';
+import * as dotenv from 'dotenv';
+dotenv.config();
 
 const API_URL = 'http://localhost:3000/api';
 let token = '';
 let userId = '';
 
 async function fetchAPI(endpoint: string, options: any = {}) {
-    const reqBodyStr = options.body ? options.body : '';
-    const secret = 'default-secret';
+    let reqBodyStr = '';
+    if (options.body) {
+        const parsed = JSON.parse(options.body);
+        const sortedParsed = Object.keys(parsed).sort().reduce((acc: any, key) => {
+            acc[key] = parsed[key];
+            return acc;
+        }, {});
+        reqBodyStr = JSON.stringify(sortedParsed);
+    }
+    const secret = process.env.JWT_SECRET || 'default-secret';
     const signature = crypto.createHmac('sha256', secret).update(reqBodyStr).digest('hex');
 
     const res = await fetch(`${API_URL}${endpoint}`, {
@@ -19,7 +29,14 @@ async function fetchAPI(endpoint: string, options: any = {}) {
         }
     });
 
-    const data: any = await res.json();
+    const text = await res.text();
+    let data: any;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        data = { message: text };
+    }
+
     if (!res.ok) {
         throw new Error(JSON.stringify(data));
     }
@@ -30,19 +47,18 @@ async function runTests() {
     try {
         console.log('--- Starting API Tests ---');
 
-        const email = `testuser_${Date.now()}@example.com`;
-        console.log(`\nRegistering user: ${email}`);
-        const regRes = await fetchAPI('/auth/register', {
+        const email = 'parvind@gmail.com';
+        console.log(`\nLogging in user: ${email}`);
+        const loginRes = await fetchAPI('/auth/login', {
             method: 'POST',
             body: JSON.stringify({
-                name: 'Test Setup User',
                 email: email,
-                password: 'Password123!',
+                password: 'Test@1234',
             })
         });
-        console.log('Register Response:', regRes);
-        token = regRes.data.accessToken;
-        userId = regRes.data.user._id;
+        console.log('Login Response:', loginRes.success);
+        token = loginRes.data.accessToken;
+        userId = loginRes.data.user._id;
 
         console.log('\nCreating/Getting Wallet');
         const walletRes = await fetchAPI('/wallet/me');
